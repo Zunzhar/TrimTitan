@@ -1,0 +1,26 @@
+# Rust build output
+/target/
+
+# Generated chunk/package output
+/trimtitan-output/
+/chunks/
+/packages/
+
+# IDE / OS
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+/build/
+/target/
+*.exe
+*.obj

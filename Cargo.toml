@@ -1,0 +1,13 @@
+[package]
+name = "trimtitan"
+version = "0.1.0"
+edition = "2021"
+description = "Large-file packaging and peer-to-peer transfer prototype"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
