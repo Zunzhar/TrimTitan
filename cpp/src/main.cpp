@@ -1,3 +1,4 @@
+
 #include "trimtitan/chunker.h"
 
 #include <iostream>
@@ -14,7 +15,9 @@ int main(int argc, char* argv[]) {
             cout << "TrimTitan - File Packaging Tool\n\n"
                  << "Commands:\n"
                  << "  inspect <file>\n"
-                 << "  chunk <file> <output_dir> <chunk_size_kb>\n";
+                 << "  chunk <file> <output_dir> <chunk_size_kb>\n"
+                 << "  pack <file> <output_dir> <chunk_size_kb> <manifest>\n"
+                 << "  reconstruct <manifest> <output_file>\n";
             return 0;
         }
 
@@ -40,10 +43,21 @@ int main(int argc, char* argv[]) {
             return 0;
         }
 
-        if (command == "chunk") {
-            if (argc != 5) {
+        if (command == "chunk" || command == "pack") {
+            bool make_manifest = command == "pack";
+            int expected_args = make_manifest ? 6 : 5;
+
+            if (argc != expected_args) {
+                if (make_manifest) {
+                    throw invalid_argument(
+                        "Usage: trimtitan pack <file> <output_dir> "
+                        "<chunk_size_kb> <manifest>"
+                    );
+                }
+
                 throw invalid_argument(
-                    "Usage: trimtitan chunk <file> <output_dir> <chunk_size_kb>"
+                    "Usage: trimtitan chunk <file> <output_dir> "
+                    "<chunk_size_kb>"
                 );
             }
 
@@ -66,7 +80,25 @@ int main(int argc, char* argv[]) {
                      << " | SHA-256: " << chunk.hash << '\n';
             }
 
+            if (make_manifest) {
+                save_manifest(argv[2], chunks, argv[5]);
+                cout << "Manifest: " << argv[5] << '\n';
+            }
+
             cout << "Created " << chunks.size() << " chunks.\n";
+            return 0;
+        }
+
+        if (command == "reconstruct") {
+            if (argc != 4) {
+                throw invalid_argument(
+                    "Usage: trimtitan reconstruct <manifest> <output_file>"
+                );
+            }
+
+            reconstruct_file(argv[2], argv[3]);
+
+            cout << "Reconstructed file: " << argv[3] << '\n';
             return 0;
         }
 
@@ -76,3 +108,5 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 }
+
+

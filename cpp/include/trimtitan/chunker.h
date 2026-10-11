@@ -27,4 +27,15 @@ vector<ChunkInfo> split_file(
 // Checks a chunk's size and hash.
 bool verify_chunk(const ChunkInfo& chunk);
 
+void save_manifest(
+    const filesystem::path& original_file,
+    const vector<ChunkInfo>& chunks,
+    const filesystem::path& manifest_path
+);
+
+void reconstruct_file(
+    const filesystem::path& manifest_path,
+    const filesystem::path& output_file
+);
+
 }
