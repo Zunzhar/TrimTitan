@@ -1,7 +1,9 @@
+
 #include "trimtitan/chunker.h"
 
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -10,7 +12,7 @@ using namespace std;
 
 namespace trimtitan {
 
-// Splits a file without loading it all into memory.
+// Splits a file into chunks without loading it all into memory.
 vector<ChunkInfo> split_file(
     const filesystem::path& input,
     const filesystem::path& output_dir,
@@ -73,11 +75,8 @@ vector<ChunkInfo> split_file(
 
 // Rejects missing, resized, or modified chunks.
 bool verify_chunk(const ChunkInfo& chunk) {
-    if (!filesystem::exists(chunk.path)) {
-        return false;
-    }
-
-    if (!filesystem::is_regular_file(chunk.path)) {
+    if (!filesystem::exists(chunk.path) ||
+        !filesystem::is_regular_file(chunk.path)) {
         return false;
     }
 
@@ -88,6 +87,7 @@ bool verify_chunk(const ChunkInfo& chunk) {
     return sha256_file(chunk.path) == chunk.hash;
 }
 
+// Saves chunk paths, sizes, and hashes in a manifest.
 void save_manifest(
     const filesystem::path& original_file,
     const vector<ChunkInfo>& chunks,
@@ -109,8 +109,17 @@ void save_manifest(
     manifest << filesystem::absolute(original_file).filename().string() << '\n';
     manifest << chunks.size() << '\n';
 
+    filesystem::path manifest_dir = filesystem::absolute(
+        parent.empty() ? filesystem::current_path() : parent
+    );
+
     for (const auto& chunk : chunks) {
-        manifest << filesystem::absolute(chunk.path).string() << '\n';
+        filesystem::path relative_path = filesystem::relative(
+            filesystem::absolute(chunk.path),
+            manifest_dir
+        );
+
+        manifest << relative_path.generic_string() << '\n';
         manifest << chunk.size << '\n';
         manifest << chunk.hash << '\n';
     }
@@ -122,6 +131,7 @@ void save_manifest(
     }
 }
 
+// Rebuilds a file after verifying every chunk.
 void reconstruct_file(
     const filesystem::path& manifest_path,
     const filesystem::path& output_file
@@ -148,9 +158,13 @@ void reconstruct_file(
 
     manifest.ignore(numeric_limits<streamsize>::max(), '\n');
 
+    filesystem::path manifest_dir =
+        filesystem::absolute(manifest_path).parent_path();
+
     vector<ChunkInfo> chunks;
     chunks.reserve(chunk_count);
 
+    // Read each chunk entry from the manifest.
     for (size_t i = 0; i < chunk_count; ++i) {
         string path;
         string hash;
@@ -167,9 +181,20 @@ void reconstruct_file(
             throw runtime_error("Invalid chunk hash in manifest");
         }
 
-        chunks.push_back({filesystem::path(path), size, hash});
+        filesystem::path chunk_path(path);
+
+        if (chunk_path.is_relative()) {
+            chunk_path = manifest_dir / chunk_path;
+        }
+
+        chunks.push_back({
+            chunk_path.lexically_normal(),
+            size,
+            hash
+        });
     }
 
+    // Verify all chunks before creating the output file.
     for (const auto& chunk : chunks) {
         if (!verify_chunk(chunk)) {
             throw runtime_error("Chunk missing or corrupted: " +
@@ -193,6 +218,7 @@ void reconstruct_file(
             throw runtime_error("Cannot create output file");
         }
 
+        // Append each verified chunk in manifest order.
         for (const auto& chunk : chunks) {
             ifstream input(chunk.path, ios::binary);
 
@@ -202,7 +228,7 @@ void reconstruct_file(
 
             output << input.rdbuf();
 
-            if (!input.eof() && input.fail()) {
+            if (input.bad()) {
                 throw runtime_error("Failed to read chunk: " + chunk.path.string());
             }
 
@@ -217,6 +243,7 @@ void reconstruct_file(
             throw runtime_error("Failed to finalize reconstructed file");
         }
 
+        // Replace the destination only after reconstruction succeeds.
         if (filesystem::exists(output_file)) {
             filesystem::remove(output_file);
         }
@@ -228,5 +255,4 @@ void reconstruct_file(
     }
 }
 
-
-}
+} 
