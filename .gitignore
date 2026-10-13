@@ -24,3 +24,7 @@ secrets/
 /target/
 *.exe
 *.obj
+
+# Generated Windows packaging output
+/dist/
+/package/

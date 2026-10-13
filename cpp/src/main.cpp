@@ -1,5 +1,6 @@
 
 #include "trimtitan/chunker.h"
+#include "trimtitan/compressor.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -99,6 +100,29 @@ int main(int argc, char* argv[]) {
             reconstruct_file(argv[2], argv[3]);
 
             cout << "Reconstructed file: " << argv[3] << '\n';
+            return 0;
+
+        }
+
+        if (command == "compress") {
+            if (argc != 4) {
+                throw invalid_argument("Usage: trimtitan compress <input> <output>");
+            }
+
+            compress_file(argv[2], argv[3]);
+
+            cout << "Compressed file: " << argv[3] << '\n';
+            return 0;
+        }
+
+        if (command == "decompress") {
+            if (argc != 4) {
+                throw invalid_argument("Usage: trimtitan decompress <input> <output>");
+            }
+
+            decompress_file(argv[2], argv[3]);
+
+            cout << "Decompressed file: " << argv[3] << '\n';
             return 0;
         }
 
