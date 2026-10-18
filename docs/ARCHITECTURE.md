@@ -1,251 +1,234 @@
+
 # TrimTitan Architecture
 
 ## 1. Overview
 
-TrimTitan is a file-packaging and peer-to-peer transfer application designed to split large files into manageable chunks, compress data, transfer it securely, verify its integrity, and reconstruct the original files.
+TrimTitan is a Windows desktop application designed to reduce file transfer size through compression and chunk-based processing, while preserving file integrity.
 
-The project is currently in its early prototype stage. File inspection and basic chunking are implemented. The remaining components will be developed incrementally.
+The current prototype combines a C++ processing engine with a Python Tkinter graphical user interface (GUI). It supports local file and folder packaging, compression, integrity verification, and reconstruction.
 
-## 2. Design Principles
+The long-term goal is to evolve TrimTitan into a secure, peer-to-peer file transfer application.
 
-- **Modular:** Each major operation is handled by a separate component.
-- **Reliable:** Transfers should support interruption and resumption.
-- **Verifiable:** Received data must be checked before reconstruction.
-- **Secure:** Communication and transferred content must be protected against unauthorized access and tampering.
-- **Cross-platform:** The core should be portable across supported operating systems.
-- **Maintainable:** Use established libraries and clear interfaces instead of implementing cryptographic primitives from scratch.
+## 2. Current Technology Stack
+
+| Component | Technology | Purpose |
+|---|---|---|
+| Core engine | C++ | File processing and transfer-related operations |
+| GUI | Python and Tkinter | Desktop interface |
+| Build system | CMake | Configure and build the C++ engine |
+| Compression | zlib | Compress and decompress data |
+| Hashing | OpenSSL EVP SHA-256 | Verify data integrity |
+| Packaging | PyInstaller | Package the GUI as a Windows application |
+| Installer | Inno Setup | Build a Windows installer |
+| Version control | Git and GitHub | Source code management |
 
 ## 3. High-Level Architecture
 
-The application is divided into the following components:
+```text
++--------------------------------------+
+|          Windows Desktop App         |
+|                                      |
+|  +--------------------------------+  |
+|  |      Python Tkinter GUI        |  |
+|  |                                |  |
+|  |  Send Files / Receive Files    |  |
+|  |  Progress / Activity Log       |  |
+|  +---------------+----------------+  |
+|                  |                   |
+|                  | CLI subprocess    |
+|                  v                   |
+|  +--------------------------------+  |
+|  |        C++ Core Engine          |  |
+|  |                                |  |
+|  |  File Inspection               |  |
+|  |  Chunking and Metadata         |  |
+|  |  SHA-256 Integrity Checks      |  |
+|  |  Compression / Decompression   |  |
+|  |  Packaging / Reconstruction    |  |
+|  +---------------+----------------+  |
+|                  |                   |
+|                  v                   |
+|       Local Files and Packages       |
++--------------------------------------+
+```
 
-### 3.1 CLI and User Interface
+The GUI invokes the C++ engine through command-line subprocesses. The engine performs the underlying processing and returns results or errors to the GUI.
 
-The CLI provides the initial interface for file inspection and chunking. A graphical interface may be added later for creating rooms, joining transfers, monitoring progress, and managing received packages.
+## 4. Core Engine
 
-Responsibilities:
-- Accept user commands and validate arguments.
-- Display progress and errors.
-- Start and coordinate core operations.
+The C++ engine is responsible for processing files and providing the operations used by the desktop interface.
 
-### 3.2 File Manager
+### 4.1 File Inspection
 
-Responsible for identifying input files, tracking metadata, and managing output paths.
+The inspection functionality examines input files and provides information used by subsequent processing operations.
 
-Responsibilities:
-- Inspect file size and metadata.
-- Create a manifest describing package contents.
-- Prevent unintended overwriting of files.
-- Manage temporary files and cleanup.
+### 4.2 Chunking
 
-### 3.3 Chunking Engine
+The chunking module divides file data into smaller pieces and supports the generation and handling of chunk metadata.
 
-Splits input files into smaller pieces to support transfer, verification, and resumption.
+Chunking provides a foundation for future resumable and distributed transfer capabilities. Chunking alone does not mean network transfer or transfer resumption is implemented.
 
-Responsibilities:
-- Split files using a configurable chunk size.
-- Preserve chunk ordering and metadata.
-- Record chunk sizes and hashes in the manifest.
-- Support reconstruction in the correct order.
+### 4.3 Integrity Verification
 
-The current prototype implements basic chunking. Manifest support and reconstruction are planned.
+TrimTitan uses OpenSSL EVP with SHA-256 hashing to calculate data hashes.
 
-### 3.4 Compression Engine
+Hashes can be used to verify that reconstructed data matches the original data and to detect corruption or unexpected changes.
 
-Compresses package data to reduce storage and transfer requirements.
+### 4.4 Compression
 
-Planned responsibilities:
-- Support Zstandard (Zstd).
-- Allow compression settings to be configured.
-- Record the selected compression format and settings.
-- Report compression progress and errors.
+The compression module uses zlib to compress and decompress data through streaming operations.
 
-Compression is separate from chunking. The implementation must define whether files are compressed individually or as a complete stream before finalizing the package format.
+The purpose is to reduce the size of supported data payloads while allowing the original data to be recovered.
 
-### 3.5 Integrity Verification
+Actual compression savings depend on the file contents. Already-compressed files may not become significantly smaller.
 
-Checks whether package data has been corrupted or altered.
+### 4.5 Reconstruction
 
-Planned responsibilities:
-- Calculate a cryptographic hash for each chunk.
-- Store hashes and metadata in the manifest.
-- Verify received chunks before reconstruction.
-- Reject invalid or incomplete package data.
+The reconstruction functionality combines processed data and metadata to recreate the original file.
 
-SHA-256 is the initial candidate for content hashing. Hashes verify integrity but do not, by themselves, prove who created a package.
+Integrity checks help reject corrupted or inconsistent data rather than silently treating it as a successful reconstruction.
 
-### 3.6 Secure Transfer Layer
+## 5. Graphical User Interface
 
-Transfers package chunks between peers.
+The GUI is implemented in Python using Tkinter.
 
-Planned responsibilities:
-- Establish authenticated, encrypted connections.
-- Transfer chunks independently where appropriate.
-- Track progress and missing chunks.
-- Resume interrupted transfers.
-- Validate received data before accepting it.
+The current interface includes:
 
-The design should use established secure transport and cryptographic libraries rather than custom encryption.
+- **Send:** Select files or folders for local packaging and processing.
+- **Receive:** Select a package or processed data for restoration.
+- **Progress reporting:** Display processing progress where supported.
+- **Activity log:** Show processing steps and results.
+- **Error handling:** Report failed operations rather than displaying success for a failed engine command.
+- **Completion feedback:** Notify the user when an operation succeeds.
 
-### 3.7 Private Rooms and Peer Discovery
+The GUI launches the C++ executable as a separate process. It should check the process exit status and handle errors appropriately.
 
-Provides a way for participants to find and join a transfer session.
+## 6. File and Folder Processing
 
-Planned responsibilities:
-- Create a room and generate a join code.
-- Validate room membership.
-- Exchange peer connection information.
-- Coordinate connections when direct peer-to-peer connectivity is possible.
+TrimTitan supports local processing workflows for files and folders.
 
-A room code is an invitation or access mechanism, not an encryption key. Room membership and transport encryption must be handled separately.
+For folders, the application can package the folder contents for processing and restoration. ZIP-based packaging may be used to represent folder contents as a single payload.
 
-A signaling service may be needed to help peers discover one another. Some network configurations may require a relay when direct connections fail.
+A typical local workflow is:
 
-### 3.8 Reconstruction Engine
+1. Select a file or folder in the GUI.
+2. Invoke the appropriate C++ engine operation.
+3. Process the input using the supported chunking, hashing, packaging, or compression functionality.
+4. Store the resulting package or processed data locally.
+5. Select the result in the Receive workflow.
+6. Reconstruct or decompress the data as appropriate.
+7. Verify the output and report the result to the user.
 
-Rebuilds the original files from verified package data.
+The exact operations available depend on the current engine commands and GUI implementation.
 
-Planned responsibilities:
-- Confirm that all required chunks are available.
-- Check chunk hashes and ordering.
-- Reconstruct the original file layout.
-- Write output to a user-selected destination.
-- Avoid silently overwriting existing files.
+## 7. Windows Build and Distribution
 
-### 3.9 Installer and Package Launcher
+The project uses CMake to build the C++ engine.
 
-An installer may eventually help users install or open received packages.
+The Python GUI can be packaged with PyInstaller in onedir mode, producing an executable and its supporting runtime files.
 
-Before any installation or execution, TrimTitan must verify package integrity and any available publisher signature, display what will be installed, and obtain explicit user approval. Joining a room or possessing a room code must never automatically execute received files.
+Inno Setup is used to create a Windows installer that installs the GUI, engine, and required runtime dependencies.
 
-## 4. Data Flow
+A typical project layout is:
 
-The intended packaging flow is:
+```text
+TrimTitan/
+├── CMakeLists.txt
+├── TrimTitan.iss
+├── TrimTitanGUI.spec
+├── ARCHITECTURE.md
+├── cpp/
+│   ├── include/
+│   │   └── trimtitan/
+│   │       ├── chunker.h
+│   │       ├── hasher.h
+│   │       └── compressor.h
+│   └── src/
+│       ├── main.cpp
+│       ├── chunker.cpp
+│       ├── hasher.cpp
+│       └── compressor.cpp
+├── frontend/
+│   └── gui.py
+├── build/
+├── dist/
+└── package/
+```
 
-1. The user selects input files.
-2. TrimTitan inspects the files and prepares metadata.
-3. The chunking engine divides the data into chunks.
-4. The compression engine compresses data according to the chosen package format.
-5. TrimTitan generates a manifest containing package metadata and integrity information.
-6. The package is prepared for transfer.
+Generated build and distribution directories should generally not be committed unless the repository intentionally tracks release artifacts.
 
-The intended receiving flow is:
+## 8. Security and Reliability Considerations
 
-1. The receiver joins an authorized transfer session.
-2. The transfer layer receives available chunks.
-3. Each chunk is checked against the manifest.
-4. Missing chunks are requested again or resumed after interruption.
-5. Complete package data is decompressed as required.
-6. The reconstruction engine rebuilds the files.
-7. The application reports success only after required verification completes.
+The current prototype focuses on local processing and data integrity.
 
-The exact ordering of compression and chunking will be finalized with the package format implementation.
+Important considerations include:
 
-## 5. Package Manifest
+- Verify input and output paths before processing.
+- Handle missing files, invalid packages, and failed subprocesses.
+- Avoid reporting success when an operation fails.
+- Check integrity before accepting reconstructed output.
+- Keep third-party runtime dependencies available in packaged builds.
+- Test the installer on a clean Windows environment before public release.
 
-A future manifest should describe the package in a versioned, machine-readable format.
+**SHA-256 hashing is an integrity mechanism, not encryption.** The current use of hashing and compression does not by itself provide encrypted or authenticated network transfers.
 
-Expected fields include:
-- Manifest format version.
-- Package identifier.
-- Original file names and relative paths.
-- Original file sizes.
-- Chunk ordering and sizes.
-- Compression algorithm and settings.
-- Cryptographic hashes for chunks and reconstructed files.
-- Required package metadata.
+## 9. Current Capabilities and Future Work
 
-Manifest parsing must validate all paths and sizes. Extraction must prevent path traversal, such as entries that attempt to write outside the chosen destination directory.
+### Implemented in the current prototype
 
-## 6. Error Handling and Recovery
+- C++ command-line processing engine.
+- File inspection and chunking.
+- Chunk metadata and reconstruction functionality.
+- SHA-256 hashing using OpenSSL EVP.
+- Compression and decompression using zlib.
+- Python Tkinter desktop GUI.
+- Local file and folder workflows.
+- Windows executable packaging and installer configuration.
 
-Components should return meaningful errors rather than silently ignoring failures.
+### Planned future capabilities
 
-The application should account for:
-- Missing or inaccessible input files.
-- Insufficient disk space.
-- Invalid manifests.
-- Corrupted chunks.
-- Interrupted connections.
-- Failed compression or decompression.
-- Incomplete transfers.
-- Permission errors.
-- Unsupported package versions.
+The following are future goals and should not be considered implemented until they are developed and tested:
 
-Temporary data should be kept separate from completed output. Incomplete transfers should not be presented as successfully reconstructed files.
+- Peer-to-peer file transfer between devices.
+- Private rooms or pairing sessions.
+- Authenticated and encrypted network communication.
+- Resumable transfers across interrupted connections.
+- More advanced transfer optimization and performance measurement.
+- Improved cross-device workflows and distribution.
 
-## 7. Security Boundaries
+## 10. Development Roadmap
 
-Security responsibilities are divided between:
-- **Access control:** Determines who may join a room.
-- **Transport security:** Protects data while it travels between peers.
-- **Integrity verification:** Detects corrupted or modified data.
-- **Authenticity:** Uses signatures or other appropriate mechanisms to establish package origin.
-- **Safe reconstruction:** Prevents unsafe paths and unintended overwrites.
-- **Execution safety:** Requires explicit approval before launching or installing received content.
+### Phase 1 — Core Processing
 
-These protections solve different problems and should not be treated as interchangeable.
+- Stabilize the C++ engine.
+- Test compression and decompression.
+- Validate chunk reconstruction and integrity checks.
+- Improve error reporting.
 
-## 8. Technology Choices
+### Phase 2 — Desktop Experience
 
-| Area | Initial choice |
-|---|---|
-| Core application | Rust |
-| Command-line interface | Clap |
-| Compression | Zstandard (planned) |
-| Content hashing | SHA-256 (planned) |
-| Graphical interface | Tauri with React and TypeScript (planned) |
-| Peer discovery | Signaling service (design pending) |
-| Testing | Rust unit and integration tests |
-| Automation | GitHub Actions |
+- Refine the Send and Receive workflows.
+- Improve progress reporting and user feedback.
+- Test file and folder edge cases.
+- Verify consistent GUI-to-engine behavior.
 
-Technology choices may be revised as the prototype develops.
+### Phase 3 — Windows Distribution
 
-## 9. Development Stages
+- Build the GUI and C++ engine reproducibly.
+- Bundle all required runtime dependencies.
+- Test installation, launch, and uninstallation.
+- Verify the packaged application on a clean Windows machine.
 
-### Stage 1 — Foundation
-- Set up the Rust project.
-- Implement file inspection.
-- Implement basic chunking.
-- Add tests and continuous integration.
+### Phase 4 — Network Transfer
 
-### Stage 2 — Package Format
-- Define the manifest format.
-- Add compression and decompression.
-- Implement integrity verification.
-- Implement reconstruction.
+- Design a peer-to-peer communication protocol.
+- Add device discovery or pairing.
+- Implement authenticated and encrypted communication.
+- Add resumable transfers and transfer-state management.
+- Test network failures, security boundaries, and recovery.
 
-### Stage 3 — Transfer
-- Implement peer communication.
-- Add private-room membership.
-- Add encrypted transport.
-- Support transfer resumption.
+## 11. Conclusion
 
-### Stage 4 — User Experience
-- Build the graphical interface.
-- Display transfer progress and errors.
-- Improve package management.
+TrimTitan currently provides a Windows desktop prototype that combines a C++ file-processing engine with a Python GUI. Its core capabilities include chunking, SHA-256 integrity checks, compression, decompression, and local file or folder workflows.
 
-### Stage 5 — Hardening and Release
-- Add security and interoperability tests.
-- Test interrupted and corrupted transfers.
-- Validate packaging and extraction behavior.
-- Document release and installation procedures.
-
-## 10. Current Status
-
-The architecture describes the intended system, not a claim that every component is already implemented.
-
-Currently implemented:
-- File inspection.
-- Basic file chunking.
-
-Planned:
-- Manifest generation.
-- Compression and decompression.
-- Hash verification.
-- Reconstruction.
-- Encrypted peer transfer.
-- Private rooms and peer discovery.
-- Resumable transfers.
-- Graphical interface and installer support.
+The architecture separates the user interface from the processing engine, creating a foundation for future development. Peer-to-peer networking, secure sessions, and resumable transfers remain future milestones rather than claims about the current release.
